@@ -117,7 +117,6 @@
     .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; display: inline-block; }
     .badge-success { background: var(--success-light); color: var(--success); }
     .badge-danger { background: var(--danger-light); color: var(--danger); }
-    .badge-warning { background: var(--warning-light); color: var(--warning); }
 
     /* TIMELINE ATIVIDADES */
     .activity-item { display: flex; gap: 12px; margin-bottom: 16px; align-items: flex-start; }
@@ -224,163 +223,10 @@
     function closeModal(){ $('#modal').classList.remove('open'); }
 
     function render(){
-      const activeProducts = D.products.filter(p=>!p.del);
-      const lowCount = activeProducts.filter(p=>qty(p.id)<=p.min).length;
-      $('#low-alert').textContent = lowCount ? `⚠️ ${lowCount} item(ns) com estoque crítico!` : '';
+      try {
+        const activeProducts = D.products.filter(p=>!p.del);
+        const lowCount = activeProducts.filter(p=>qty(p.id)<=p.min).length;
+        $('#low-alert').textContent = lowCount ? `⚠️ ${lowCount} item(ns) com estoque crítico!` : '';
 
-      if(view==='dash') renderDash(activeProducts);
-      else if(view==='prod') renderProd(activeProducts);
-      else if(view==='hist') renderHist();
-      else if(view==='cfg') renderCfg();
-    }
-
-    function renderDash(products){
-      $('#page-title').textContent = "Dashboard Overview";
-      const totalItems = products.length;
-      const lowItems = products.filter(p=>qty(p.id)<=p.min).length;
-      const totalMovements = D.movements.length;
-      const categories = [...new Set(products.map(p=>p.cat||'Geral'))].length;
-
-      $('#content').innerHTML = `
-        <div class="metrics-grid">
-          <div class="metric-card">
-            <div>
-              <div class="metric-title">Total de Produtos</div>
-              <div class="metric-value">${totalItems}</div>
-              <div class="metric-sub">↑ Cadastrados</div>
-            </div>
-            <div class="metric-icon" style="background:var(--primary-light); color:var(--primary)">📦</div>
-          </div>
-          <div class="metric-card">
-            <div>
-              <div class="metric-title">Estoque Baixo</div>
-              <div class="metric-value" style="color:var(--danger)">${lowItems}</div>
-              <div class="metric-sub down">⚠️ Necessita reposição</div>
-            </div>
-            <div class="metric-icon" style="background:var(--danger-light)">⚠️</div>
-          </div>
-          <div class="metric-card">
-            <div>
-              <div class="metric-title">Movimentações</div>
-              <div class="metric-value">${totalMovements}</div>
-              <div class="metric-sub">↑ Entradas / Saídas</div>
-            </div>
-            <div class="metric-icon" style="background:var(--success-light); color:var(--success)">🔄</div>
-          </div>
-          <div class="metric-card">
-            <div>
-              <div class="metric-title">Categorias</div>
-              <div class="metric-value">${categories}</div>
-              <div class="metric-sub">Ativas</div>
-            </div>
-            <div class="metric-icon" style="background:#f1f5f9; color:var(--text-muted)">🏷️</div>
-          </div>
-        </div>
-
-        <div class="grid-main">
-          <div class="card">
-            <div class="card-title">Controle de Estoque</div>
-            <canvas id="lineChart" height="110"></canvas>
-          </div>
-          <div class="card">
-            <div class="card-title">Unidades por Categoria</div>
-            <canvas id="barChart" height="180"></canvas>
-          </div>
-        </div>
-
-        <div class="grid-bottom">
-          <div class="card">
-            <div class="card-title">Atividades recentes</div>
-            <div id="activity-list">
-              ${[...D.movements].sort((a,b)=>b.date-a.date).slice(0,5).map(m=>{
-                const p = D.products.find(x=>x.id===m.pid);
-                return `<div class="activity-item">
-                  <div class="activity-icon" style="background:${m.type==='in'?'var(--success-light)':'var(--danger-light)'}; color:${m.type==='in'?'var(--success)':'var(--danger)'}">
-                    ${m.type==='in'?'↓':'↑'}
-                  </div>
-                  <div class="activity-text">
-                    <b>${m.type==='in'?'Entrada':'Saída'}: ${esc(p?.name||'Item')}</b>
-                    <span>${m.qty} ${esc(p?.unit\vert{}\vert{}'un')} ·${new Date(m.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
-                  </div>
-                </div>`;
-              }).join('') || '<p style="color:var(--text-muted); font-size:13px">Sem movimentações recentes.</p>'}
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-title">Status do Almoxarifado</div>
-            <table>
-              <thead><tr><th>Produto</th><th>Código</th><th>Categoria</th><th>Estoque Total</th><th>Status</th></tr></thead>
-              <tbody>
-                ${products.slice(0,6).map(p=>{
-                  const qVal = qty(p.id);
-                  const isLow = qVal <= p.min;
-                  const pct = Math.min(100, Math.max(10, (qVal / (p.min * 3 || 10)) * 100));
-                  return `<tr>
-                    <td><b>${esc(p.name)}</b></td>
-                    <td>${esc(p.code||'-')}</td>
-                    <td>${esc(p.cat||'Geral')}</td>
-                    <td>
-                      <div class="progress-bar-bg">
-                        <div class="progress-bar-fill" style="width:${pct}\%; background:${isLow?'var(--danger)':'var(--success)'}"></div>
-                      </div>
-                      <b>${qVal}</b> <small style="color:var(--text-muted)">${esc(p.unit)}</small>
-                    </td>
-                    <td><span class="badge ${isLow?'badge-danger':'badge-success'}">${isLow?'Crítico':'Estável'}</span></td>
-                  </tr>`;
-                }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">Nenhum produto cadastrado.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </div>`;
-
-      setTimeout(() => {
-        const ctxLine = document.getElementById('lineChart');
-        if(ctxLine) {
-          if(lineChart) lineChart.destroy();
-          lineChart = new Chart(ctxLine, {
-            type: 'line',
-            data: {
-              labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul'],
-              datasets: [
-                { label: 'Quant. Atual de Estoque', data: [32, 30, 42, 42, 45, 48, 52], borderColor: '#f26822', tension: 0.3, fill: false },
-                { label: 'Estoque Ideal', data: [18, 15, 20, 21, 23, 24, 26], borderColor: '#10b981', tension: 0.3, fill: false }
-              ]
-            },
-            options: { responsive: true, plugins: { legend: { position: 'top' } } }
-          });
-        }
-
-        // GRÁFICO DE BARRAS HORIZONTAIS
-        const ctxBar = document.getElementById('barChart');
-        if(ctxBar) {
-          if(barChart) barChart.destroy();
-          
-          const catCounts = {};
-          products.forEach(p => {
-            const catName = p.cat || 'Geral';
-            catCounts[catName] = (catCounts[catName] || 0) + qty(p.id);
-          });
-
-          const labels = Object.keys(catCounts);
-          const data = Object.values(catCounts);
-
-          barChart = new Chart(ctxBar, {
-            type: 'bar',
-            data: {
-              labels: labels.length ? labels : ['Sem dados'],
-              datasets: [{
-                label: 'Unidades',
-                data: data.length ? data : [0],
-                backgroundColor: '#f26822',
-                borderRadius: 6
-              }]
-            },
-            options: {
-              indexAxis: 'y',
-              responsive: true,
-              plugins: { legend: { display: false } },
-              scales: {
-                x: { beginAtZero: true, grid: { display: false } },
-                y: { grid: { display: false } }
-              }
+        if(view==='dash') renderDash(activeProducts);
+        else if(
