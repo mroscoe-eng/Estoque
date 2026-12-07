@@ -7,7 +7,6 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
   <meta name="theme-color" content="#f26822">
-  <!-- Chart.js para renderização dos gráficos -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
@@ -89,7 +88,7 @@
     .search-bar input { width: 100%; padding: 9px 12px 9px 36px; border: 1px solid var(--border); border-radius: 8px; outline: none; background: var(--bg-card); }
     .search-bar::before { content: '🔍'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; opacity: 0.6; }
 
-    /* METRICS - 4 CARDS NO TOPO */
+    /* METRICS */
     .metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
     @media (max-width: 1024px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
     .metric-card { background: var(--bg-card); padding: 18px; border-radius: 12px; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
@@ -208,7 +207,7 @@
 
     let cfg=JSON.parse(localStorage.getItem('estoque_cfg')||'null')||{owner:'mroscoe-eng',repo:'Estoque',path:'data/estoque.json',token:''};
     let D=JSON.parse(localStorage.getItem('estoque_data')||'null')||{products:[],movements:[]};
-    let view='dash',q='',tm,lineChart=null,doughnutChart=null;
+    let view='dash',q='',tm,lineChart=null,barChart=null;
 
     const qty=id=>D.movements.reduce((a,m)=>m.pid===id?a+(m.type==='in'?m.qty:-m.qty):a,0);
 
@@ -243,7 +242,6 @@
       const categories = [...new Set(products.map(p=>p.cat||'Geral'))].length;
 
       $('#content').innerHTML = `
-        <!-- 4 CARDS SUPERIORES -->
         <div class="metrics-grid">
           <div class="metric-card">
             <div>
@@ -279,19 +277,17 @@
           </div>
         </div>
 
-        <!-- LINHA 1: GRÁFICO DE CONTROLE + CATEGORIAS -->
         <div class="grid-main">
           <div class="card">
             <div class="card-title">Controle de Estoque</div>
             <canvas id="lineChart" height="110"></canvas>
           </div>
           <div class="card">
-            <div class="card-title">Categorias</div>
-            <canvas id="doughnutChart" height="180"></canvas>
+            <div class="card-title">Unidades por Categoria</div>
+            <canvas id="barChart" height="180"></canvas>
           </div>
         </div>
 
-        <!-- LINHA 2: ATIVIDADES RECENTES + STATUS DO ESTOQUE -->
         <div class="grid-bottom">
           <div class="card">
             <div class="card-title">Atividades recentes</div>
@@ -304,7 +300,7 @@
                   </div>
                   <div class="activity-text">
                     <b>${m.type==='in'?'Entrada':'Saída'}: ${esc(p?.name||'Item')}</b>
-                    <span>${m.qty} ${esc(p?.unit||'un')} · ${new Date(m.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+                    <span>${m.qty} ${esc(p?.unit\vert{}\vert{}'un')} ·${new Date(m.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
                   </div>
                 </div>`;
               }).join('') || '<p style="color:var(--text-muted); font-size:13px">Sem movimentações recentes.</p>'}
@@ -326,7 +322,7 @@
                     <td>${esc(p.cat||'Geral')}</td>
                     <td>
                       <div class="progress-bar-bg">
-                        <div class="progress-bar-fill" style="width:${pct}%; background:${isLow?'var(--danger)':'var(--success)'}"></div>
+                        <div class="progress-bar-fill" style="width:${pct}\%; background:${isLow?'var(--danger)':'var(--success)'}"></div>
                       </div>
                       <b>${qVal}</b> <small style="color:var(--text-muted)">${esc(p.unit)}</small>
                     </td>
@@ -338,7 +334,6 @@
           </div>
         </div>`;
 
-      // Inicialização dos Gráficos via Chart.js
       setTimeout(() => {
         const ctxLine = document.getElementById('lineChart');
         if(ctxLine) {
@@ -356,199 +351,36 @@
           });
         }
 
-        const ctxDoughnut = document.getElementById('doughnutChart');
-        if(ctxDoughnut) {
-          if(doughnutChart) doughnutChart.destroy();
+        // GRÁFICO DE BARRAS HORIZONTAIS
+        const ctxBar = document.getElementById('barChart');
+        if(ctxBar) {
+          if(barChart) barChart.destroy();
+          
           const catCounts = {};
-          products.forEach(p => catCounts[p.cat||'Geral'] = (catCounts[p.cat||'Geral']||0)+1);
+          products.forEach(p => {
+            const catName = p.cat || 'Geral';
+            catCounts[catName] = (catCounts[catName] || 0) + qty(p.id);
+          });
+
           const labels = Object.keys(catCounts);
           const data = Object.values(catCounts);
 
-          doughnutChart = new Chart(ctxDoughnut, {
-            type: 'doughnut',
+          barChart = new Chart(ctxBar, {
+            type: 'bar',
             data: {
-              labels: labels.length ? labels : ['Aço', 'Cimento', 'EPIs'],
+              labels: labels.length ? labels : ['Sem dados'],
               datasets: [{
-                data: data.length ? data : [40, 40, 20],
-                backgroundColor: ['#f26822', '#10b981', '#f59e0b', '#3b82f6', '#8b5cf6']
+                label: 'Unidades',
+                data: data.length ? data : [0],
+                backgroundColor: '#f26822',
+                borderRadius: 6
               }]
             },
-            options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
-          });
-        }
-      }, 50);
-    }
-
-    function renderProd(products){
-      $('#page-title').textContent = "Cadastro de Produtos / Materiais";
-      const filtered = products.filter(p=>[p.name,p.code,p.cat].join(' ').toLowerCase().includes(q.toLowerCase()));
-      
-      $('#content').innerHTML = `
-        <div class="card">
-          <table>
-            <thead><tr><th>Material</th><th>Código</th><th>Categoria</th><th>Estoque</th><th>Ações</th></tr></thead>
-            <tbody>
-              ${filtered.map(p=>{
-                const qVal = qty(p.id);
-                return `<tr>
-                  <td><b>${esc(p.name)}</b></td>
-                  <td>${esc(p.code||'-')}</td>
-                  <td>${esc(p.cat||'Geral')}</td>
-                  <td><b style="color:${qVal<=p.min?'var(--danger)':'inherit'}">${qVal}</b> ${esc(p.unit)}</td>
-                  <td>
-                    <button class="btn" onclick="mov('${p.id}','in')">+ Entrada</button>
-                    <button class="btn" onclick="mov('${p.id}','out')">- Saída</button>
-                    <button class="btn" onclick="edit('${p.id}')">Editar</button>
-                  </td>
-                </tr>`;
-              }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">Nenhum produto encontrado.</td></tr>'}
-            </tbody>
-          </table>
-        </div>`;
-    }
-
-    function renderHist(){
-      $('#page-title').textContent = "Histórico de Movimentações";
-      const nm = Object.fromEntries(D.products.map(p=>[p.id,p.name]));
-      const list = [...D.movements].sort((a,b)=>b.date-a.date).slice(0,100);
-
-      $('#content').innerHTML = `
-        <div class="card">
-          <table>
-            <thead><tr><th>Data</th><th>Material</th><th>Tipo</th><th>Qtd</th><th>Obs.</th></tr></thead>
-            <tbody>
-              ${list.map(m=>`<tr>
-                <td>${new Date(m.date).toLocaleString('pt-BR')}</td>
-                <td><b>${esc(nm[m.pid]||'(Removido)')}</b></td>
-                <td><span class="badge ${m.type==='in'?'badge-success':'badge-danger'}">${m.type==='in'?'ENTRADA':'SAÍDA'}</span></td>
-                <td><b>${m.qty}</b></td>
-                <td>${esc(m.note||'-')}</td>
-              </tr>`).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">Sem movimentações registradas.</td></tr>'}
-            </tbody>
-          </table>
-        </div>`;
-    }
-
-    function renderCfg(){
-      $('#page-title').textContent = "Configurações de Sincronização";
-      $('#content').innerHTML = `
-        <div class="card" style="max-width:600px">
-          <b>Conexão com GitHub Data API</b>
-          <p style="font-size:13px; color:var(--text-muted); margin: 8px 0 16px;">Conecte este painel diretamente ao seu repositório <code>estoque-dados</code> para persistir todas as movimentações de estoque.</p>
-          <label>Usuário GitHub<input id="c1" value="${esc(cfg.owner)}"></label>
-          <label>Repositório de Dados<input id="c2" value="${esc(cfg.repo)}"></label>
-          <label>Caminho do JSON<input id="c3" value="${esc(cfg.path)}"></label>
-          <label>Personal Token<input id="c4" type="password" value="${esc(cfg.token)}"></label>
-          <div style="margin-top:16px"><button class="btn btn-primary" onclick="saveCfg()">Salvar e Sincronizar</button></div>
-        </div>`;
-    }
-
-    function saveCfg(){
-      cfg={owner:$('#c1').value.trim(),repo:$('#c2').value.trim(),path:$('#c3').value.trim(),token:$('#c4').value.trim()};
-      localStorage.setItem('estoque_cfg',JSON.stringify(cfg));
-      sync();
-    }
-
-    /* FORMS & ACTIONS */
-    function edit(id){
-      const p = id ? D.products.find(x=>x.id===id) : null;
-      const fl = [
-        {k:'name',l:'Nome do Material',v:p?.name,r:1},
-        {k:'code',l:'Código / SKU',v:p?.code},
-        {k:'cat',l:'Categoria',v:p?.cat},
-        {k:'unit',l:'Unidade (un, kg, m...)',v:p?.unit||'un'},
-        {k:'min',l:'Estoque Mínimo de Segurança',t:'number',v:p?.min??0}
-      ];
-      if(!p) fl.push({k:'ini',l:'Quantidade Inicial em Estoque',t:'number',v:0});
-
-      $('#f').innerHTML = `<h3 style="margin-bottom:12px">${p?'Editar Material':'Novo Material'}</h3>` +
-        fl.map(x=>`<label>${x.l}<input name="${x.k}" type="${x.t||'text'}" value="${esc(x.v??'')}" ${x.r?'required':''}></label>`).join('') +
-        `<div style="display:flex; gap:8px; margin-top:20px;">
-          <button type="button" class="btn" onclick="closeModal()" style="flex:1">Cancelar</button>
-          <button class="btn btn-primary" style="flex:1">Salvar</button>
-        </div>` + (p ? `<button type="button" class="btn" style="color:var(--danger); border-color:var(--danger); width:100%; margin-top:8px;" onclick="del('${id}')">Excluir Produto</button>` : '');
-
-      $('#f').onsubmit = e => {
-        e.preventDefault();
-        const o = Object.fromEntries(new FormData($('#f')));
-        closeModal();
-        const d = {name:o.name, code:o.code, cat:o.cat, unit:o.unit||'un', min:+o.min||0, upd:Date.now()};
-        if(p) Object.assign(p,d);
-        else {
-          const n = {id:uid(), ...d};
-          D.products.push(n);
-          if(+o.ini > 0) D.movements.push({id:uid(), pid:n.id, type:'in', qty:+o.ini, date:Date.now(), note:'Estoque inicial'});
-        }
-        save(); render();
-      };
-      $('#modal').classList.add('open');
-    }
-
-    function del(id){
-      if(!confirm('Deseja remover este item do almoxarifado?')) return;
-      const p = D.products.find(x=>x.id===id);
-      p.del = true; p.upd = Date.now();
-      closeModal(); save(); render();
-    }
-
-    function mov(id,type){
-      const p = D.products.find(x=>x.id===id);
-      $('#f').innerHTML = `<h3 style="margin-bottom:12px">${type==='in'?'Entrada: ':'Saída: '}${esc(p.name)}</h3>
-        <label>Quantidade<input name="qty" type="number" required min="1"></label>
-        <label>Observação / Obra<input name="note" placeholder="Ex: Obra Centro / Solicitante"></label>
-        <div style="display:flex; gap:8px; margin-top:20px;">
-          <button type="button" class="btn" onclick="closeModal()" style="flex:1">Cancelar</button>
-          <button class="btn btn-primary" style="flex:1">Confirmar</button>
-        </div>`;
-      $('#f').onsubmit = e => {
-        e.preventDefault();
-        const o = Object.fromEntries(new FormData($('#f')));
-        const n = +o.qty;
-        if(n > 0){
-          D.movements.push({id:uid(), pid:id, type, qty:n, date:Date.now(), note:o.note});
-          save(); render(); closeModal();
-        }
-      };
-      $('#modal').classList.add('open');
-    }
-
-    /* GITHUB SYNC ENGINE */
-    const srt=(a,b)=>a.id<b.id?-1:1;
-    const norm=o=>({products:[...(o.products||[])].sort(srt),movements:[...(o.movements||[])].sort(srt)});
-    function merge(R){
-      const pm=new Map(D.products.map(p=>[p.id,p]));
-      (R.products||[]).forEach(p=>{const l=pm.get(p.id);if(!l||p.upd>l.upd)pm.set(p.id,p)});
-      const mm=new Map(D.movements.map(m=>[m.id,m]));
-      (R.movements||[]).forEach(m=>mm.set(m.id,m));
-      D=norm({products:[...pm.values()],movements:[...mm.values()]});
-    }
-
-    let busy=false;
-    async function sync(){
-      if(!cfg.token||busy) return;
-      busy=true; $('#st').textContent = 'Sincronizando...';
-      const url=`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
-      const h={Authorization:'Bearer '+cfg.token, Accept:'application/vnd.github+json'};
-      try{
-        let sha, rs='';
-        const r = await fetch(url,{headers:h,cache:'no-store'});
-        if(r.ok){
-          const j = await r.json(); sha = j.sha;
-          const R = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));
-          rs = JSON.stringify(norm(R),null,1); merge(R);
-        }
-        const out = JSON.stringify(norm(D),null,1);
-        if(out!==rs){
-          const w = await fetch(url,{method:'PUT',headers:h,body:JSON.stringify({message:'Atualiza almoxarifado',content:btoa(unescape(encodeURIComponent(out))),sha})});
-          if(!w.ok) throw new Error('GitHub '+w.status);
-        }
-        save(false); render(); $('#st').textContent = 'Sincronizado';
-      }catch(e){ $('#st').textContent = 'Erro: '+e.message; }
-      busy=false;
-    }
-
-    go('dash');
-    sync();
-  </script>
-</body>
-</html>
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, grid: { display: false } },
+                y: { grid: { display: false } }
+              }
