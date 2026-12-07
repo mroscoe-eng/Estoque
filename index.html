@@ -117,4 +117,144 @@
     .progress-bar-fill { height: 100%; border-radius: 4px; }
 
     .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; display: inline-block; }
-    .badge-success { background: var(--success-light); color:
+    .badge-success { background: var(--success-light); color: var(--success); }
+    .badge-danger { background: var(--danger-light); color: var(--danger); }
+
+    /* TIMELINE ATIVIDADES */
+    .activity-item { display: flex; gap: 12px; margin-bottom: 16px; align-items: flex-start; }
+    .activity-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .activity-text { font-size: 13px; }
+    .activity-text b { display: block; color: var(--text-main); }
+    .activity-text span { color: var(--text-muted); font-size: 11px; }
+
+    .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card); cursor: pointer; font-weight: 600; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    /* MODAL OVERLAY */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(0, 0, 0, 0.4);
+      display: none; align-items: center; justify-content: center;
+      z-index: 1000;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-box {
+      background: var(--bg-card); border-radius: 16px; padding: 24px;
+      width: min(90vw, 440px); border: 1px solid var(--border);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    }
+    .modal-box label { display: block; margin-top: 12px; font-size: 13px; font-weight: 600; }
+    .modal-box input, .modal-box select { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; outline: none; }
+
+    .fab { position: fixed; right: 24px; bottom: 24px; padding: 12px 22px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); z-index: 90; }
+  </style>
+</head>
+<body>
+
+  <aside>
+    <div class="brand">
+      <img src="logo.png" alt="M.ROSCOE" onerror="this.style.display='none'">
+      <span class="brand-title">M.ROSCOE<br><small style="font-weight: 400; color: var(--text-muted);">Almoxarifado</small></span>
+    </div>
+
+    <div class="nav-group">Menu Principal</div>
+    <nav>
+      <button class="active" id="btn-dash" onclick="go('dash')">📊 Dashboard</button>
+      <button id="btn-prod" onclick="go('prod')">📦 Produtos</button>
+      <button id="btn-hist" onclick="go('hist')">📋 Movimentações</button>
+    </nav>
+
+    <div class="nav-group">Configurações</div>
+    <nav>
+      <button id="btn-cfg" onclick="go('cfg')">⚙️ Sincronização</button>
+    </nav>
+
+    <div class="user-profile">
+      <div class="avatar">MR</div>
+      <div>
+        <div style="font-weight: 700; font-size: 13px;">Gestor M.ROSCOE</div>
+        <div style="font-size: 11px; color: var(--text-muted);" id="st">Pronto</div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <h1 style="font-size: 22px; font-weight: 700;" id="page-title">Dashboard Overview</h1>
+        <span style="font-size: 12px; color: var(--danger); font-weight: 600;" id="low-alert"></span>
+      </div>
+      <div class="search-bar">
+        <input id="s" placeholder="Pesquisar material, código..." oninput="q=this.value; render();">
+      </div>
+    </header>
+
+    <div id="content"></div>
+  </main>
+
+  <button class="btn btn-primary fab" onclick="edit()">+ Novo Material</button>
+
+  <div class="modal-overlay" id="modal">
+    <div class="modal-box">
+      <form id="f"></form>
+    </div>
+  </div>
+
+  <script>
+    const $=s=>document.querySelector(s);
+    const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+    let cfg=JSON.parse(localStorage.getItem('estoque_cfg')||'null')||{owner:'mroscoe-eng',repo:'Estoque',path:'data/estoque.json',token:''};
+    let D=JSON.parse(localStorage.getItem('estoque_data')||'null')||{products:[],movements:[]};
+    let view='dash',q='',tm;
+
+    const qty=id=>D.movements.reduce((a,m)=>m.pid===id?a+(m.type==='in'?m.qty:-m.qty):a,0);
+
+    function save(push=true){ localStorage.setItem('estoque_data',JSON.stringify(D)); if(push){clearTimeout(tm);tm=setTimeout(sync,1500)} }
+    
+    function go(v){ 
+      view=v; 
+      document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+      const activeBtn = $('#btn-'+v);
+      if(activeBtn) activeBtn.classList.add('active');
+      render(); 
+    }
+
+    function closeModal(){ $('#modal').classList.remove('open'); }
+
+    function render(){
+      const activeProducts = D.products.filter(p=>!p.del);
+      const lowCount = activeProducts.filter(p=>qty(p.id)<=p.min).length;
+      $('#low-alert').textContent = lowCount ? `⚠️ ${lowCount} item(ns) com estoque crítico!` : '';
+
+      if(view==='dash') renderDash(activeProducts);
+      else if(view==='prod') renderProd(activeProducts);
+      else if(view==='hist') renderHist();
+      else if(view==='cfg') renderCfg();
+    }
+
+    function renderDash(products){
+      $('#page-title').textContent = "Dashboard Overview";
+      const filteredProducts = products.filter(p=>[p.name,p.code,p.cat].join(' ').toLowerCase().includes(q.toLowerCase()));
+      
+      const totalItems = products.length;
+      const lowItems = products.filter(p=>qty(p.id)<=p.min).length;
+      const totalMovements = D.movements.length;
+      const categories = [...new Set(products.map(p=>p.cat||'Geral'))].length;
+
+      const catCounts = {};
+      let maxQty = 1;
+      products.forEach(p => {
+        const catName = p.cat || 'Geral';
+        const currentQty = qty(p.id);
+        catCounts[catName] = (catCounts[catName] || 0) + currentQty;
+        if(catCounts[catName] > maxQty) maxQty = catCounts[catName];
+      });
+
+      $('#content').innerHTML = `
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div>
+              <div class="metric
