@@ -7,7 +7,6 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
   <meta name="theme-color" content="#f26822">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
       --bg-body: #f4f5f7;
@@ -23,8 +22,6 @@
       --danger-light: #fef2f2;
       --success: #10b981;
       --success-light: #ecfdf5;
-      --warning: #f59e0b;
-      --warning-light: #fffbe0;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
@@ -99,12 +96,17 @@
     .metric-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
 
     /* LAYOUT GRIDS DA DASHBOARD */
-    .grid-main { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 24px; }
     .grid-bottom { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
-    @media (max-width: 1024px) { .grid-main, .grid-bottom { grid-template-columns: 1fr; } }
+    @media (max-width: 1024px) { .grid-bottom { grid-template-columns: 1fr; } }
 
-    .card { background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); padding: 20px; }
+    .card { background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); padding: 20px; margin-bottom: 24px; }
     .card-title { font-size: 16px; font-weight: 700; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+
+    /* BARRAS DE CATEGORIA EM CSS PURO */
+    .cat-bar-item { margin-bottom: 14px; }
+    .cat-bar-header { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .cat-bar-bg { background: var(--bg-body); height: 10px; border-radius: 5px; overflow: hidden; }
+    .cat-bar-fill { background: var(--primary); height: 100%; border-radius: 5px; transition: width 0.3s ease; }
 
     /* TABELAS E BARRAS DE PROGRESSO */
     table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
@@ -206,7 +208,7 @@
 
     let cfg=JSON.parse(localStorage.getItem('estoque_cfg')||'null')||{owner:'mroscoe-eng',repo:'Estoque',path:'data/estoque.json',token:''};
     let D=JSON.parse(localStorage.getItem('estoque_data')||'null')||{products:[],movements:[]};
-    let view='dash',q='',tm,lineChart=null,barChart=null;
+    let view='dash',q='',tm;
 
     const qty=id=>D.movements.reduce((a,m)=>m.pid===id?a+(m.type==='in'?m.qty:-m.qty):a,0);
 
@@ -223,10 +225,303 @@
     function closeModal(){ $('#modal').classList.remove('open'); }
 
     function render(){
-      try {
-        const activeProducts = D.products.filter(p=>!p.del);
-        const lowCount = activeProducts.filter(p=>qty(p.id)<=p.min).length;
-        $('#low-alert').textContent = lowCount ? `⚠️ ${lowCount} item(ns) com estoque crítico!` : '';
+      const activeProducts = D.products.filter(p=>!p.del);
+      const lowCount = activeProducts.filter(p=>qty(p.id)<=p.min).length;
+      $('#low-alert').textContent = lowCount ? `⚠️ ${lowCount} item(ns) com estoque crítico!` : '';
 
-        if(view==='dash') renderDash(activeProducts);
-        else if(
+      if(view==='dash') renderDash(activeProducts);
+      else if(view==='prod') renderProd(activeProducts);
+      else if(view==='hist') renderHist();
+      else if(view==='cfg') renderCfg();
+    }
+
+    function renderDash(products){
+      $('#page-title').textContent = "Dashboard Overview";
+      const totalItems = products.length;
+      const lowItems = products.filter(p=>qty(p.id)<=p.min).length;
+      const totalMovements = D.movements.length;
+      const categories = [...new Set(products.map(p=>p.cat||'Geral'))].length;
+
+      const catCounts = {};
+      let maxQty = 1;
+      products.forEach(p => {
+        const catName = p.cat || 'Geral';
+        const currentQty = qty(p.id);
+        catCounts[catName] = (catCounts[catName] || 0) + currentQty;
+        if(catCounts[catName] > maxQty) maxQty = catCounts[catName];
+      });
+
+      $('#content').innerHTML = `
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div>
+              <div class="metric-title">Total de Produtos</div>
+              <div class="metric-value">${totalItems}</div>
+              <div class="metric-sub">↑ Cadastrados</div>
+            </div>
+            <div class="metric-icon" style="background:var(--primary-light); color:var(--primary)">📦</div>
+          </div>
+          <div class="metric-card">
+            <div>
+              <div class="metric-title">Estoque Baixo</div>
+              <div class="metric-value" style="color:var(--danger)">${lowItems}</div>
+              <div class="metric-sub down">⚠️ Necessita reposição</div>
+            </div>
+            <div class="metric-icon" style="background:var(--danger-light)">⚠️</div>
+          </div>
+          <div class="metric-card">
+            <div>
+              <div class="metric-title">Movimentações</div>
+              <div class="metric-value">${totalMovements}</div>
+              <div class="metric-sub">↑ Entradas / Saídas</div>
+            </div>
+            <div class="metric-icon" style="background:var(--success-light); color:var(--success)">🔄</div>
+          </div>
+          <div class="metric-card">
+            <div>
+              <div class="metric-title">Categorias</div>
+              <div class="metric-value">${categories}</div>
+              <div class="metric-sub">Ativas</div>
+            </div>
+            <div class="metric-icon" style="background:#f1f5f9; color:var(--text-muted)">🏷️</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Unidades Físicas em Estoque por Categoria</div>
+          <div>
+            ${Object.entries(catCounts).map(([cat, total]) => {
+              const pct = Math.round((total / maxQty) * 100);
+              return `<div class="cat-bar-item">
+                <div class="cat-bar-header">
+                  <span>${esc(cat)}</span>
+                  <span><b>${total}</b> un</span>
+                </div>
+                <div class="cat-bar-bg">
+                  <div class="cat-bar-fill" style="width:${pct}%"></div>
+                </div>
+              </div>`;
+            }).join('') || '<p style="color:var(--text-muted); font-size:13px">Nenhum produto cadastrado.</p>'}
+          </div>
+        </div>
+
+        <div class="grid-bottom">
+          <div class="card">
+            <div class="card-title">Atividades recentes</div>
+            <div id="activity-list">
+              ${[...D.movements].sort((a,b)=>b.date-a.date).slice(0,5).map(m=>{
+                const p = D.products.find(x=>x.id===m.pid);
+                return `<div class="activity-item">
+                  <div class="activity-icon" style="background:${m.type==='in'?'var(--success-light)':'var(--danger-light)'}; color:${m.type==='in'?'var(--success)':'var(--danger)'}">
+                    ${m.type==='in'?'↓':'↑'}
+                  </div>
+                  <div class="activity-text">
+                    <b>${m.type==='in'?'Entrada':'Saída'}: ${esc(p?.name||'Item')}</b>
+                    <span>${m.qty} ${esc(p?.unit||'un')} · ${new Date(m.date).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+                  </div>
+                </div>`;
+              }).join('') || '<p style="color:var(--text-muted); font-size:13px">Sem movimentações recentes.</p>'}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Status do Almoxarifado</div>
+            <table>
+              <thead><tr><th>Produto</th><th>Código</th><th>Categoria</th><th>Estoque Total</th><th>Status</th></tr></thead>
+              <tbody>
+                ${products.slice(0,6).map(p=>{
+                  const qVal = qty(p.id);
+                  const isLow = qVal <= p.min;
+                  const pct = Math.min(100, Math.max(10, (qVal / (p.min * 3 || 10)) * 100));
+                  return `<tr>
+                    <td><b>${esc(p.name)}</b></td>
+                    <td>${esc(p.code||'-')}</td>
+                    <td>${esc(p.cat||'Geral')}</td>
+                    <td>
+                      <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" style="width:${pct}%; background:${isLow?'var(--danger)':'var(--success)'}"></div>
+                      </div>
+                      <b>${qVal}</b> <small style="color:var(--text-muted)">${esc(p.unit)}</small>
+                    </td>
+                    <td><span class="badge ${isLow?'badge-danger':'badge-success'}">${isLow?'Crítico':'Estável'}</span></td>
+                  </tr>`;
+                }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">Nenhum produto cadastrado.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function renderProd(products){
+      $('#page-title').textContent = "Cadastro de Produtos / Materiais";
+      const filtered = products.filter(p=>[p.name,p.code,p.cat].join(' ').toLowerCase().includes(q.toLowerCase()));
+      
+      $('#content').innerHTML = `
+        <div class="card">
+          <table>
+            <thead><tr><th>Material</th><th>Código</th><th>Categoria</th><th>Estoque</th><th>Ações</th></tr></thead>
+            <tbody>
+              ${filtered.map(p=>{
+                const qVal = qty(p.id);
+                return `<tr>
+                  <td><b>${esc(p.name)}</b></td>
+                  <td>${esc(p.code||'-')}</td>
+                  <td>${esc(p.cat||'Geral')}</td>
+                  <td><b style="color:${qVal<=p.min?'var(--danger)':'inherit'}">${qVal}</b> ${esc(p.unit)}</td>
+                  <td>
+                    <button class="btn" onclick="mov('${p.id}','in')">+ Entrada</button>
+                    <button class="btn" onclick="mov('${p.id}','out')">- Saída</button>
+                    <button class="btn" onclick="edit('${p.id}')">Editar</button>
+                  </td>
+                </tr>`;
+              }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">Nenhum produto encontrado.</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderHist(){
+      $('#page-title').textContent = "Histórico de Movimentações";
+      const nm = Object.fromEntries(D.products.map(p=>[p.id,p.name]));
+      const list = [...D.movements].sort((a,b)=>b.date-a.date).slice(0,100);
+
+      $('#content').innerHTML = `
+        <div class="card">
+          <table>
+            <thead><tr><th>Data</th><th>Material</th><th>Tipo</th><th>Qtd</th><th>Obs.</th></tr></thead>
+            <tbody>
+              ${list.map(m=>`<tr>
+                <td>${new Date(m.date).toLocaleString('pt-BR')}</td>
+                <td><b>${esc(nm[m.pid]||'(Removido)')}</b></td>
+                <td><span class="badge ${m.type==='in'?'badge-success':'badge-danger'}">${m.type==='in'?'ENTRADA':'SAÍDA'}</span></td>
+                <td><b>${m.qty}</b></td>
+                <td>${esc(m.note||'-')}</td>
+              </tr>`).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">Sem movimentações registradas.</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderCfg(){
+      $('#page-title').textContent = "Configurações de Sincronização";
+      $('#content').innerHTML = `
+        <div class="card" style="max-width:600px">
+          <b>Conexão com GitHub Data API</b>
+          <p style="font-size:13px; color:var(--text-muted); margin: 8px 0 16px;">Conecte este painel diretamente ao seu repositório <code>estoque-dados</code> para persistir todas as movimentações de estoque.</p>
+          <label>Usuário GitHub<input id="c1" value="${esc(cfg.owner)}"></label>
+          <label>Repositório de Dados<input id="c2" value="${esc(cfg.repo)}"></label>
+          <label>Caminho do JSON<input id="c3" value="${esc(cfg.path)}"></label>
+          <label>Personal Token<input id="c4" type="password" value="${esc(cfg.token)}"></label>
+          <div style="margin-top:16px"><button class="btn btn-primary" onclick="saveCfg()">Salvar e Sincronizar</button></div>
+        </div>`;
+    }
+
+    function saveCfg(){
+      cfg={owner:$('#c1').value.trim(),repo:$('#c2').value.trim(),path:$('#c3').value.trim(),token:$('#c4').value.trim()};
+      localStorage.setItem('estoque_cfg',JSON.stringify(cfg));
+      sync();
+    }
+
+    /* FORMS & ACTIONS */
+    function edit(id){
+      const p = id ? D.products.find(x=>x.id===id) : null;
+      const fl = [
+        {k:'name',l:'Nome do Material',v:p?.name,r:1},
+        {k:'code',l:'Código / SKU',v:p?.code},
+        {k:'cat',l:'Categoria',v:p?.cat},
+        {k:'unit',l:'Unidade (un, kg, m...)',v:p?.unit||'un'},
+        {k:'min',l:'Estoque Mínimo de Segurança',t:'number',v:p?.min??0}
+      ];
+      if(!p) fl.push({k:'ini',l:'Quantidade Inicial em Estoque',t:'number',v:0});
+
+      $('#f').innerHTML = `<h3 style="margin-bottom:12px">${p?'Editar Material':'Novo Material'}</h3>` +
+        fl.map(x=>`<label>${x.l}<input name="${x.k}" type="${x.t||'text'}" value="${esc(x.v??'')}" ${x.r?'required':''}></label>`).join('') +
+        `<div style="display:flex; gap:8px; margin-top:20px;">
+          <button type="button" class="btn" onclick="closeModal()" style="flex:1">Cancelar</button>
+          <button class="btn btn-primary" style="flex:1">Salvar</button>
+        </div>` + (p ? `<button type="button" class="btn" style="color:var(--danger); border-color:var(--danger); width:100%; margin-top:8px;" onclick="del('${id}')">Excluir Produto</button>` : '');
+
+      $('#f').onsubmit = e => {
+        e.preventDefault();
+        const o = Object.fromEntries(new FormData($('#f')));
+        closeModal();
+        const d = {name:o.name, code:o.code, cat:o.cat, unit:o.unit||'un', min:+o.min||0, upd:Date.now()};
+        if(p) Object.assign(p,d);
+        else {
+          const n = {id:uid(), ...d};
+          D.products.push(n);
+          if(+o.ini > 0) D.movements.push({id:uid(), pid:n.id, type:'in', qty:+o.ini, date:Date.now(), note:'Estoque inicial'});
+        }
+        save(); render();
+      };
+      $('#modal').classList.add('open');
+    }
+
+    function del(id){
+      if(!confirm('Deseja remover este item do almoxarifado?')) return;
+      const p = D.products.find(x=>x.id===id);
+      p.del = true; p.upd = Date.now();
+      closeModal(); save(); render();
+    }
+
+    function mov(id,type){
+      const p = D.products.find(x=>x.id===id);
+      $('#f').innerHTML = `<h3 style="margin-bottom:12px">${type==='in'?'Entrada: ':'Saída: '}${esc(p.name)}</h3>
+        <label>Quantidade<input name="qty" type="number" required min="1"></label>
+        <label>Observação / Obra<input name="note" placeholder="Ex: Obra Centro / Solicitante"></label>
+        <div style="display:flex; gap:8px; margin-top:20px;">
+          <button type="button" class="btn" onclick="closeModal()" style="flex:1">Cancelar</button>
+          <button class="btn btn-primary" style="flex:1">Confirmar</button>
+        </div>`;
+      $('#f').onsubmit = e => {
+        e.preventDefault();
+        const o = Object.fromEntries(new FormData($('#f')));
+        const n = +o.qty;
+        if(n > 0){
+          D.movements.push({id:uid(), pid:id, type, qty:n, date:Date.now(), note:o.note});
+          save(); render(); closeModal();
+        }
+      };
+      $('#modal').classList.add('open');
+    }
+
+    /* GITHUB SYNC ENGINE */
+    const srt=(a,b)=>a.id<b.id?-1:1;
+    const norm=o=>({products:[...(o.products||[])].sort(srt),movements:[...(o.movements||[])].sort(srt)});
+    function merge(R){
+      const pm=new Map(D.products.map(p=>[p.id,p]));
+      (R.products||[]).forEach(p=>{const l=pm.get(p.id);if(!l||p.upd>l.upd)pm.set(p.id,p)});
+      const mm=new Map(D.movements.map(m=>[m.id,m]));
+      (R.movements||[]).forEach(m=>mm.set(m.id,m));
+      D=norm({products:[...pm.values()],movements:[...mm.values()]});
+    }
+
+    let busy=false;
+    async function sync(){
+      if(!cfg.token||busy) return;
+      busy=true; $('#st').textContent = 'Sincronizando...';
+      const url=`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
+      const h={Authorization:'Bearer '+cfg.token, Accept:'application/vnd.github+json'};
+      try{
+        let sha, rs='';
+        const r = await fetch(url,{headers:h,cache:'no-store'});
+        if(r.ok){
+          const j = await r.json(); sha = j.sha;
+          const R = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))));
+          rs = JSON.stringify(norm(R),null,1); merge(R);
+        }
+        const out = JSON.stringify(norm(D),null,1);
+        if(out!==rs){
+          const w = await fetch(url,{method:'PUT',headers:h,body:JSON.stringify({message:'Atualiza almoxarifado',content:btoa(unescape(encodeURIComponent(out))),sha})});
+          if(!w.ok) throw new Error('GitHub '+w.status);
+        }
+        save(false); render(); $('#st').textContent = 'Sincronizado';
+      }catch(e){ $('#st').textContent = 'Erro: '+e.message; }
+      busy=false;
+    }
+
+    go('dash');
+    sync();
+  </script>
+</body>
+</html>
